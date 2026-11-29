@@ -788,6 +788,26 @@ jobs:
             sed -i 's|^\(CFLAGS_core/init\.o += -DKSU_COMPAT_HAS_SELINUX_STATE\)|# \1|' "$f" || true
             echo "compat.mk $f ->"; grep -n 'SELINUX_STATE' "$f" || true
           done
+          # gendwarfksyms needs DWARF for objects exporting symbols (CONFIG_MODVERSIONS)
+          KSU_K="$(dirname "$(dirname "$UTIL")")"
+          echo "KSU kernel dir = $KSU_K"
+          FOUND=0
+          for mk in "$KSU_K/Makefile" "$KSU_K/core/Makefile"; do
+            [ -f "$mk" ] || continue
+            FOUND=1
+            if ! grep -q 'KSU_DWARF_FIX' "$mk"; then
+              printf '\n# KSU_DWARF_FIX\nccflags-y += -g\nsubdir-ccflags-y += -g\n' >> "$mk"
+              echo "dwarf flags appended: $mk"
+              tail -4 "$mk"
+            fi
+          done
+          if [ "$FOUND" -eq 0 ]; then
+            MK="$GITHUB_WORKSPACE/kernel_workspace/kernel_platform/common/Makefile"
+            if [ -f "$MK" ] && ! grep -q 'KSU_DWARF_FIX' "$MK"; then
+              printf '\n# KSU_DWARF_FIX\nKBUILD_CFLAGS += -g\n' >> "$MK"
+              echo "fallback: global -g appended to $MK"
+            fi
+          fi
       - name: Apply Patches SukiSU Nova
         env:
           FILE: ${{ github.event.inputs.FILE }}
