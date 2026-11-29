@@ -808,6 +808,16 @@ jobs:
               echo "fallback: global -g appended to $MK"
             fi
           fi
+          # gendwarfksyms cannot read ThinLTO objects: skip symbol versioning for kernelsu only
+          # (safe here: no loadable module references kernelsu export symbols)
+          for MB in "$PLAT/common/scripts/Makefile.build" "$PLAT/common/out/scripts/Makefile.build"; do
+            [ -f "$MB" ] || continue
+            if grep -q 'gen_symversions,c)' "$MB" && ! grep -q 'findstring kernelsu' "$MB"; then
+              sed -i 's|^cmd_gen_symversions_c.*gen_symversions,c)$|cmd_gen_symversions_c = $(if $(findstring kernelsu,$(obj)),true,$(call gen_symversions,c))|' "$MB"
+              echo "patched Makefile.build: $MB"
+            fi
+            grep -n 'cmd_gen_symversions_c' "$MB" | head -3 || true
+          done
       - name: Apply Patches SukiSU Nova
         env:
           FILE: ${{ github.event.inputs.FILE }}
