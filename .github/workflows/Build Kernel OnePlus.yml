@@ -394,11 +394,14 @@ jobs:
       - name: Create and Enable 3G Swap
         run: |
           sudo swapoff -a
-          sudo fallocate -l 3G /swapfile
-          sudo chmod 600 /swapfile
-          sudo mkswap /swapfile
-          sudo swapon /swapfile
+          SWAPF="$GITHUB_WORKSPACE/.swapfile"
+          rm -f "$SWAPF"
+          sudo fallocate -l 3G "$SWAPF" || sudo dd if=/dev/zero of="$SWAPF" bs=1M count=3072 status=none
+          sudo chmod 600 "$SWAPF"
+          sudo mkswap "$SWAPF"
+          sudo swapon "$SWAPF"
           free -h
+          df -h "$GITHUB_WORKSPACE" /
 
       - name: Set Cache Environment
         if: ${{ github.event.inputs.BUILD_NOCACHE == 'false' }}
