@@ -767,6 +767,24 @@ jobs:
           grep -nE '^(REPO_OWNER|REPO_NAME|REPO_BRANCH|KSU_VERSION_API|KSU_VERSION_FULL|VERSION_TAG|GIT_BIN|CURL_BIN)' kernel/kbuild-config/version.mk
           echo "::endgroup::"
 
+      - name: Fix KernelSU avc compat (vendor kernel)
+        run: |
+          set -o pipefail
+          UTIL="$(find "$GITHUB_WORKSPACE/kernel_workspace/kernel_platform" -path '*/KernelSU/kernel/include/util.h' 2>/dev/null | head -n1)"
+          echo "util.h = $UTIL"
+          if [ -z "$UTIL" ]; then echo "util.h not found"; exit 1; fi
+          if grep -qE '^#if[[:space:]]+defined\(KSU_COMPAT_HAS_SELINUX_STATE\)' "$UTIL"; then
+            sed -i -E 's|^#if[[:space:]]+defined\(KSU_COMPAT_HAS_SELINUX_STATE\)[[:space:]]*$|#if 0 /* vendor patched: struct selinux_state kept but avc_has_perm() takes 5 args */|' "$UTIL"
+            echo "patched util.h:"
+            grep -n 'KSU_COMPAT_HAS_SELINUX_STATE' "$UTIL" || true
+          else
+            echo "WARN: probe macro not found, dumping avc lines"
+            grep -n 'avc_has_perm' "$UTIL" | head -20 || true
+          fi
+          for f in $(find "$GITHUB_WORKSPACE/kernel_workspace/kernel_platform" -path '*KernelSU*' -name 'compat.mk' 2>/dev/null); do
+            sed -i 's|^\(CFLAGS_core/init\.o += -DKSU_COMPAT_HAS_SELINUX_STATE\)|# \1|' "$f" || true
+            echo "compat.mk $f ->"; grep -n 'SELINUX_STATE' "$f" || true
+          done
       - name: Apply Patches SukiSU Nova
         env:
           FILE: ${{ github.event.inputs.FILE }}
